@@ -1,15 +1,15 @@
-# Builds Chameo's patched Electron for Linux x64, following the steps of
+# Builds Chameo's patched Electron for Linux, following the steps of
 # Electron's own release build (.github/workflows/linux-publish.yml) without
 # its private caches. GitHub is the source of truth: GitLab mirrors this branch
-# from there, and reports the result back onto the GitHub commit, which starts
-# .github/workflows/chameo-release.yml.
+# from there, and reports back onto the GitHub commit once both builds passed,
+# which starts .github/workflows/chameo-release.yml.
 #
 # To move to a new Electron release, see .claude/skills/chameo-upgrade/SKILL.md.
 workflow:
   rules:
     - if: $CI_COMMIT_BRANCH == "chameo-main"
 
-build-linux-x64:
+.build-linux:
   # From .github/actions/build-image-sha, which Electron changes now and then.
   image:
     name: ghcr.io/electron/build:a64d60a8f35fe163b567b4968699b866646085f9
@@ -25,7 +25,7 @@ build-linux-x64:
   variables:
     RUNNER_SCRIPT_TIMEOUT: 2h40m
     RUNNER_AFTER_SCRIPT_TIMEOUT: 5m
-    CHAMEO_VERSION: 45.8.2-chameo.1
+    CHAMEO_VERSION: 45.8.2-chameo.2
     # Electron reuses compiled files through its private build service. This keeps
     # them in GitLab's cache instead, which holds up to 5 GB.
     CCACHE_DIR: $CI_PROJECT_DIR/.ccache
@@ -50,3 +50,13 @@ build-linux-x64:
     when: always
     expire_in: 30 days
     paths: [chameo-out/]
+
+build-linux-x64:
+  extends: .build-linux
+  variables:
+    TARGET_ARCH: x64
+
+build-linux-arm64:
+  extends: .build-linux
+  variables:
+    TARGET_ARCH: arm64

@@ -1,12 +1,12 @@
 name: Release Chameo build
 
-# GitLab builds chameo-main and reports the result onto the commit. This
-# publishes the finished build as a GitHub release, and then the npm packages
+# GitLab builds chameo-main and reports onto the commit once both builds passed.
+# This publishes them as a GitHub release, and then the npm packages
 # that download it. GitHub only runs `status` workflows from the default branch.
 # npm trusts this file by name to publish, so renaming it means changing that too.
 on:
   status:
-  # Publishes GitLab's latest build. Anything already published is skipped.
+  # Publishes GitLab's latest builds. Anything already published is skipped.
   workflow_dispatch:
 
 permissions: {}
@@ -16,10 +16,12 @@ concurrency:
 
 jobs:
   release:
+    # GitLab also reports success for a push with [skip ci], as "Pipeline skipped".
     if: >-
       github.repository == 'chameo-js/electron' &&
       (github.event_name == 'workflow_dispatch' ||
-      (github.event.state == 'success' && startsWith(github.event.context, 'ci/gitlab/')))
+      (github.event.state == 'success' && startsWith(github.event.context, 'ci/gitlab/') &&
+      !contains(github.event.description, 'skipped')))
     runs-on: ubuntu-26.04 # Its glab package can download without a login
     permissions:
       contents: write # Creates the release
@@ -31,21 +33,24 @@ jobs:
       - uses: actions/setup-node@v7.0.0
         with:
           node-version: 24
-      - name: Download the build from GitLab
+      - name: Download the builds from GitLab
         env:
           COMMIT: ${{ github.event.sha }}
         run: |
           sudo apt-get update -q && sudo apt-get install -qy glab
-          glab job artifact chameo-main build-linux-x64 -R chameo-js/electron
-          cd chameo-out
-          version=$(jq -r .version build-info.json)
-          commit=$(jq -r .commit build-info.json)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-chameo\.[0-9]+$ ]]
-          if [ -n "$COMMIT" ] && [ "$commit" != "$COMMIT" ]; then
-            echo "GitLab's latest build isn't for $COMMIT"; exit 1
-          fi
-          grep -qF "electron-v$version-linux-x64.zip" SHASUMS256.txt
-          sha256sum --check SHASUMS256.txt
+          mkdir release
+          for arch in x64 arm64; do
+            glab job artifact chameo-main "build-linux-$arch" -R chameo-js/electron --path "$arch/"
+            version=$(jq -r .version "$arch/chameo-out/build-info.json")
+            commit=$(jq -r .commit "$arch/chameo-out/build-info.json")
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-chameo\.[0-9]+$ ]]
+            if [ "$commit" != "${COMMIT:=$commit}" ]; then
+              echo "GitLab's latest $arch build isn't for $COMMIT"; exit 1
+            fi
+            mv "$arch/chameo-out/electron-v$version-linux-$arch.zip" release/
+            cat "$arch/chameo-out/SHASUMS256.txt" >>release/SHASUMS256.txt
+          done
+          (cd release; sha256sum --check SHASUMS256.txt)
           printf 'VERSION=%s\nBUILD_COMMIT=%s\n' "$version" "$commit" >>"$GITHUB_ENV"
       - name: Create the GitHub release
         env:
@@ -59,11 +64,11 @@ jobs:
           # so this tags the newest commit and names the built one in the notes.
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" \
             --notes "Electron ${VERSION%-chameo.*} for Linux, with the changes listed in the README. Built from $BUILD_COMMIT." \
-            "chameo-out/electron-v$VERSION-linux-x64.zip" chameo-out/SHASUMS256.txt
+            release/*
       - name: Publish the npm packages
         run: |
           mkdir packages
-          script/chameo/npm-package.sh "$VERSION" chameo-out/SHASUMS256.txt packages
+          script/chameo/npm-package.sh "$VERSION" release/SHASUMS256.txt packages
           npm pack ./script/chameo/forge-plugin --pack-destination packages
           for file in ./packages/*.tgz; do
             id=$(tar xzOf "$file" package/package.json | jq -r '"\(.name)@\(.version)"')

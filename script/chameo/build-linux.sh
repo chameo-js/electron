@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a release of Electron for Linux x64 on GitLab CI. See .gitlab-ci.yml.
+# Builds a release of Electron for Linux on GitLab CI, for $TARGET_ARCH. See .gitlab-ci.yml.
 set -euo pipefail
 
 repo=$CI_PROJECT_DIR
@@ -52,7 +52,13 @@ step "Download the source and apply the patches"
 cd "$work"
 git clone --no-hardlinks "$repo" src/electron
 git -C src/electron checkout --detach "$CI_COMMIT_SHA"
-e d gclient config --name src/electron --unmanaged https://github.com/chameo-js/electron
+# ARM64 is built on x64 too, with the same options as Electron's own release.
+sync_args=() arch_args=
+if [ "$TARGET_ARCH" = arm64 ]; then
+  sync_args=(--custom-var=checkout_arm64=True)
+  arch_args='fatal_linker_warnings=false enable_linux_installer=false'
+fi
+e d gclient config --name src/electron --unmanaged "${sync_args[@]}" https://github.com/chameo-js/electron
 ELECTRON_USE_THREE_WAY_MERGE_FOR_PATCHES=1 quietly "$out/sync.log" \
   e d gclient sync --no-history --nohooks
 quietly "$out/hooks.log" e d gclient runhooks
@@ -60,13 +66,13 @@ df -h "$work"
 
 step "Set up the release build"
 e init -f --root="$work" --out=Default release --import release \
-  --target-cpu x64 --remote-build none --use-https
+  --target-cpu "$TARGET_ARCH" --remote-build none --use-https
 cd src
-python3 electron/script/pgo/download-profiles.py --targets linux-x64,v8-builtins
+python3 electron/script/pgo/download-profiles.py --targets "linux-$TARGET_ARCH,v8-builtins"
 git -C electron pack-refs
 # There's no debug information, since nothing here publishes symbols. A clean
 # build never reads the ThinLTO cache, so it isn't written either.
-export GN_EXTRA_ARGS="override_electron_version=\"$CHAMEO_VERSION\" symbol_level=0 blink_symbol_level=0 v8_symbol_level=0 thin_lto_enable_cache=false cc_wrapper=\"ccache\""
+export GN_EXTRA_ARGS="override_electron_version=\"$CHAMEO_VERSION\" symbol_level=0 blink_symbol_level=0 v8_symbol_level=0 thin_lto_enable_cache=false cc_wrapper=\"ccache\" $arch_args"
 # Identifies the compiler by its version, since its files get new dates each time.
 CCACHE_COMPILERCHECK="string:$(cat third_party/llvm-build/Release+Asserts/cr_build_revision)"
 export CCACHE_COMPILERCHECK CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime
@@ -79,10 +85,10 @@ quietly "$out/build.log" e build --target electron:electron_dist_zip
 # from older releases.
 ccache --evict-older-than 10800s
 python3 electron/script/zip_manifests/check-zip-manifest.py \
-  out/Default/dist.zip electron/script/zip_manifests/dist_zip.linux.x64.manifest
+  out/Default/dist.zip "electron/script/zip_manifests/dist_zip.linux.$TARGET_ARCH.manifest"
 
 step "Package"
-zip=electron-v$CHAMEO_VERSION-linux-x64.zip
+zip=electron-v$CHAMEO_VERSION-linux-$TARGET_ARCH.zip
 cp out/Default/dist.zip "$out/$zip"
 cp out/Default/args.gn "$out/"
 cd "$out"

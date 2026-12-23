@@ -55,8 +55,10 @@ jobs:
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             echo "v$VERSION is already released"; exit
           fi
-          gh release create "v$VERSION" --target "$BUILD_COMMIT" --title "v$VERSION" \
-            --notes "Electron ${VERSION%-chameo.*} for Linux, with the changes listed in the README." \
+          # GitHub blocks tagging a commit whose workflow files differ from the default branch,
+          # so this tags the newest commit and names the built one in the notes.
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" \
+            --notes "Electron ${VERSION%-chameo.*} for Linux, with the changes listed in the README. Built from $BUILD_COMMIT." \
             "chameo-out/electron-v$VERSION-linux-x64.zip" chameo-out/SHASUMS256.txt
       - name: Publish the npm packages
         run: |

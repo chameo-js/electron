@@ -39,7 +39,9 @@ git config --global --add safe.directory '*'
 git config --global user.name chameo-ci
 git config --global user.email ci@invalid
 
-step "Install Electron's build tools"
+step "Install Electron's build tools and ccache"
+apt-get update -qq
+apt-get install -qq -y ccache >/dev/null
 npm i -g @electron/build-tools
 export PATH="$HOME/.electron_build_tools/third_party/depot_tools:$HOME/.electron_build_tools/third_party/depot_tools/python-bin:$PATH"
 e d update_depot_tools
@@ -64,11 +66,18 @@ python3 electron/script/pgo/download-profiles.py --targets linux-x64,v8-builtins
 git -C electron pack-refs
 # There's no debug information, since nothing here publishes symbols. A clean
 # build never reads the ThinLTO cache, so it isn't written either.
-export GN_EXTRA_ARGS="override_electron_version=\"$CHAMEO_VERSION\" symbol_level=0 blink_symbol_level=0 v8_symbol_level=0 thin_lto_enable_cache=false"
+export GN_EXTRA_ARGS="override_electron_version=\"$CHAMEO_VERSION\" symbol_level=0 blink_symbol_level=0 v8_symbol_level=0 thin_lto_enable_cache=false cc_wrapper=\"ccache\""
+# Identifies the compiler by its version, since its files get new dates each time.
+CCACHE_COMPILERCHECK="string:$(cat third_party/llvm-build/Release+Asserts/cr_build_revision)"
+export CCACHE_COMPILERCHECK CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime
+ccache --zero-stats
 export NINJA_SUMMARIZE_BUILD=1 NO_COLOR=1
 
 step "Build"
 quietly "$out/build.log" e build --target electron:electron_dist_zip
+# Drops what this build didn't use, so that the cache doesn't fill up with files
+# from older releases.
+ccache --evict-older-than 10800s
 python3 electron/script/zip_manifests/check-zip-manifest.py \
   out/Default/dist.zip electron/script/zip_manifests/dist_zip.linux.x64.manifest
 

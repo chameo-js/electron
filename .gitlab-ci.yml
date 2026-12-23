@@ -26,11 +26,24 @@ build-linux-x64:
     RUNNER_SCRIPT_TIMEOUT: 2h40m
     RUNNER_AFTER_SCRIPT_TIMEOUT: 5m
     CHAMEO_VERSION: 45.8.2-chameo.1
+    # Electron reuses compiled files through its private build service. This keeps
+    # them in GitLab's cache instead, which holds up to 5 GB.
+    CCACHE_DIR: $CI_PROJECT_DIR/.ccache
+    CCACHE_MAXSIZE: 4.5G
+    # The files are compressed already.
+    FF_USE_FASTZIP: "true"
+    CACHE_COMPRESSION_LEVEL: fastest
+  cache:
+    key: $CI_JOB_NAME
+    paths: [.ccache/]
+    # A failed build's files are still good for the next one.
+    when: always
   script:
     - bash script/chameo/build-linux.sh
   after_script:
     - df -h "$CI_PROJECT_DIR"
     - tail -n 60 chameo-out/build.log || true
+    - ccache --show-stats --verbose || true
     - cp ../work/src/out/Default/siso_metrics.json chameo-out/ || true
     - gzip -f chameo-out/siso_metrics.json chameo-out/sync.log chameo-out/build.log || true
   artifacts:

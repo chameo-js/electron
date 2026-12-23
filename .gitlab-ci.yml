@@ -2,13 +2,15 @@
 # Electron's own release build (.github/workflows/linux-publish.yml) without
 # its private caches. GitHub is the source of truth: GitLab mirrors this branch
 # from there, and reports the result back onto the GitHub commit, which starts
-# .github/workflows/chameo-collect.yml.
+# .github/workflows/chameo-release.yml.
+#
+# To move to a new Electron release, see .claude/skills/chameo-upgrade/SKILL.md.
 workflow:
   rules:
     - if: $CI_COMMIT_BRANCH == "chameo-main"
 
 build-linux-x64:
-  # The image v45.8.2 is built with, from .github/actions/build-image-sha.
+  # From .github/actions/build-image-sha, which Electron changes now and then.
   image:
     name: ghcr.io/electron/build:a64d60a8f35fe163b567b4968699b866646085f9
     docker:

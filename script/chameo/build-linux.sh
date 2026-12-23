@@ -25,6 +25,14 @@ quietly() {
   wait "$pid" || { echo "failed, last lines of $log:"; tail -n 80 "$log"; return 1; }
 }
 
+# Catches a forgotten update in .gitlab-ci.yml before the long build.
+if ! grep -qF "${CI_JOB_IMAGE##*:}" "$repo/.github/actions/build-image-sha/action.yml"; then
+  echo "This Electron release is built with another image, see .github/actions/build-image-sha"; exit 1
+fi
+if curl -fsSL -o /dev/null "https://github.com/chameo-js/electron/releases/tag/v$CHAMEO_VERSION"; then
+  echo "v$CHAMEO_VERSION is already released, so CHAMEO_VERSION needs to change"; exit 1
+fi
+
 step "Machine: $(nproc) cores, $(free -g | awk '/Mem/{print $2}') GB of memory"
 df -h "$work"
 git config --global --add safe.directory '*'

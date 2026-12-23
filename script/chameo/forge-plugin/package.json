@@ -1,0 +1,17 @@
+{
+  "name": "@chameo/electron-forge-plugin",
+  "version": "1.0.0",
+  "description": "Packages Electron Forge apps with the Electron build from @chameo/electron",
+  "repository": "https://github.com/chameo-js/electron",
+  "license": "MIT",
+  "author": "Chameo",
+  "type": "module",
+  "exports": {
+    "types": "./index.d.ts",
+    "default": "./index.js"
+  },
+  "files": ["index.js", "index.d.ts"],
+  "dependencies": {
+    "@electron-forge/plugin-base": "^8.0.0"
+  }
+}

@@ -1,5 +1,7 @@
 # Electron Development Guide
 
+> This is Chameo's fork of Electron. To move it to a new Electron release, build it or publish it, use the `chameo-upgrade` skill (`.claude/skills/chameo-upgrade/SKILL.md`). The rest of this file is Electron's own.
+
 ## Running node_modules binaries
 
 **Never use `npx`.** It is considered dangerous because it can silently fetch and execute arbitrary packages from the registry. Always run binaries through one of these safer mechanisms instead:

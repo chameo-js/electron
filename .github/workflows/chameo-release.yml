@@ -1,0 +1,74 @@
+name: Release Chameo build
+
+# GitLab builds chameo-main and reports the result onto the commit. This
+# publishes the finished build as a GitHub release, and then the npm packages
+# that download it. GitHub only runs `status` workflows from the default branch.
+# npm trusts this file by name to publish, so renaming it means changing that too.
+on:
+  status:
+  # Publishes GitLab's latest build. Anything already published is skipped.
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: chameo-release
+
+jobs:
+  release:
+    if: >-
+      github.repository == 'chameo-js/electron' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.state == 'success' && startsWith(github.event.context, 'ci/gitlab/')))
+    runs-on: ubuntu-26.04 # Its glab package can download without a login
+    permissions:
+      contents: write # Creates the release
+      id-token: write # Publishes to npm without a token
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: 24
+      - name: Download the build from GitLab
+        env:
+          COMMIT: ${{ github.event.sha }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy glab
+          glab job artifact chameo-main build-linux-x64 -R chameo-js/electron
+          cd chameo-out
+          version=$(jq -r .version build-info.json)
+          commit=$(jq -r .commit build-info.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-chameo\.[0-9]+$ ]]
+          if [ -n "$COMMIT" ] && [ "$commit" != "$COMMIT" ]; then
+            echo "GitLab's latest build isn't for $COMMIT"; exit 1
+          fi
+          grep -qF "electron-v$version-linux-x64.zip" SHASUMS256.txt
+          sha256sum --check SHASUMS256.txt
+          printf 'VERSION=%s\nBUILD_COMMIT=%s\n' "$version" "$commit" >>"$GITHUB_ENV"
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION is already released"; exit
+          fi
+          gh release create "v$VERSION" --target "$BUILD_COMMIT" --title "v$VERSION" \
+            --notes "Electron ${VERSION%-chameo.*} for Linux, with the changes listed in the README." \
+            "chameo-out/electron-v$VERSION-linux-x64.zip" chameo-out/SHASUMS256.txt
+      - name: Publish the npm packages
+        run: |
+          mkdir packages
+          script/chameo/npm-package.sh "$VERSION" chameo-out/SHASUMS256.txt packages
+          npm pack ./script/chameo/forge-plugin --pack-destination packages
+          for file in ./packages/*.tgz; do
+            id=$(tar xzOf "$file" package/package.json | jq -r '"\(.name)@\(.version)"')
+            if [ -n "$(npm view "$id" version 2>/dev/null)" ]; then
+              echo "$id is already published"
+            else
+              # npm asks for a tag, since it sees "-chameo.1" as a prerelease.
+              npm publish "$file" --access public --tag latest
+            fi
+          done

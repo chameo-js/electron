@@ -8,6 +8,8 @@ const os = require('os');
 const path = require('path');
 
 const { version } = require('./package');
+// The Electron release this is based on: 45.8.2 for 45.8.2-chameo.1.
+const electronVersion = version.replace(/-chameo\.\d+$/, '');
 
 const platformPath = getPlatformPath();
 
@@ -36,16 +38,22 @@ if (
   }
 }
 
+// checksums.json lists Chameo's builds along with Electron's. Platforms that
+// Chameo doesn't build for get the official Electron release.
+const checksums = require('./checksums.json');
+const isChameoBuild = `electron-v${version}-${platform}-${arch}.zip` in checksums;
+
 // downloads if not cached
 downloadArtifact({
-  version,
+  version: isChameoBuild ? version : electronVersion,
+  mirrorOptions: isChameoBuild ? { mirror: 'https://github.com/chameo-js/electron/releases/download/' } : undefined,
   artifactName: 'electron',
   force: process.env.force_no_cache === 'true',
   cacheRoot: process.env.electron_config_cache,
   checksums:
     process.env.electron_use_remote_checksums || process.env.npm_config_electron_use_remote_checksums
       ? undefined
-      : require('./checksums.json'),
+      : checksums,
   platform,
   arch
 })
@@ -57,7 +65,8 @@ downloadArtifact({
 
 function isInstalled() {
   try {
-    if (fs.readFileSync(path.join(__dirname, 'dist', 'version'), 'utf-8').replace(/^v/, '') !== version) {
+    const installed = fs.readFileSync(path.join(__dirname, 'dist', 'version'), 'utf-8').replace(/^v/, '');
+    if (installed !== version && installed !== electronVersion) {
       return false;
     }
 

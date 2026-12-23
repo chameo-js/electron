@@ -1,3 +1,11 @@
+> [!NOTE]
+> This is a temporary fork of [Electron](https://github.com/electron/electron) with two Linux changes that have been proposed upstream:
+>
+> - [electron/electron#55415](https://github.com/electron/electron/pull/55415): keeps page content in sync with the window while resizing on Wayland
+> - [electron/electron#51569](https://github.com/electron/electron/pull/51569): adds `setDecorationInsets` and `isTiled`, for apps that draw their own window frame and shadow
+>
+> The [`chameo-main`](https://github.com/chameo-js/electron/tree/chameo-main) branch is an Electron release plus these changes. The version is in [`.gitlab-ci.yml`](.gitlab-ci.yml). This fork will be retired once both are merged. For anything else, please use [Electron](https://github.com/electron/electron) itself.
+
 [![Electron Logo](https://electronjs.org/images/electron-logo.svg)](https://electronjs.org)
 
 [![GitHub Actions Build Status](https://github.com/electron/electron/actions/workflows/build.yml/badge.svg)](https://github.com/electron/electron/actions/workflows/build.yml)

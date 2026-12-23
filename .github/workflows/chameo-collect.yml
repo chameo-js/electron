@@ -1,0 +1,40 @@
+name: Collect Chameo build
+
+# GitLab builds chameo-main and reports the result onto the commit. This fetches
+# the finished build into GitHub Actions. GitHub only runs `status` workflows
+# from the default branch.
+on:
+  status:
+
+permissions: {}
+
+jobs:
+  collect:
+    if: >-
+      github.repository == 'chameo-js/electron' &&
+      github.event.state == 'success' &&
+      startsWith(github.event.context, 'ci/gitlab/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the build from GitLab
+        env:
+          COMMIT: ${{ github.event.sha }}
+          FILES: https://gitlab.com/api/v4/projects/chameo-js%2Felectron/jobs/artifacts/chameo-main/raw/chameo-out
+        run: |
+          get() { curl -fsSL --retry 5 --retry-all-errors -o "$1" "$FILES/$1?job=build-linux-x64"; }
+          get build-info.json
+          if [ "$(jq -r .commit build-info.json)" != "$COMMIT" ]; then
+            echo "GitLab's latest build isn't for $COMMIT"; exit 1
+          fi
+          zip=$(jq -r .zip build-info.json)
+          [[ "$zip" =~ ^electron-v[0-9A-Za-z.-]+-linux-x64\.zip$ ]]
+          get "$zip"
+          get SHASUMS256.txt
+          sha256sum --check SHASUMS256.txt
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f #v7.0.0
+        with:
+          name: electron-linux-x64
+          path: |
+            *.zip
+            SHASUMS256.txt
+            build-info.json

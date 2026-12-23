@@ -1,0 +1,37 @@
+# Builds Chameo's patched Electron for Linux x64, following the steps of
+# Electron's own release build (.github/workflows/linux-publish.yml) without
+# its private caches. GitHub is the source of truth: GitLab mirrors this branch
+# from there, and reports the result back onto the GitHub commit, which starts
+# .github/workflows/chameo-collect.yml.
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "chameo-main"
+
+build-linux-x64:
+  # The image v45.8.2 is built with, from .github/actions/build-image-sha.
+  image:
+    name: ghcr.io/electron/build:a64d60a8f35fe163b567b4968699b866646085f9
+    docker:
+      user: root
+  tags: [saas-linux-2xlarge-amd64]
+  rules:
+    # Started by hand, since a build uses a lot of the monthly minutes.
+    - when: manual
+  # GitLab stops jobs after 3 hours, and then doesn't keep their files. Stop the
+  # script before that, so its logs are kept.
+  timeout: 3h
+  variables:
+    RUNNER_SCRIPT_TIMEOUT: 2h40m
+    RUNNER_AFTER_SCRIPT_TIMEOUT: 5m
+    CHAMEO_VERSION: 45.8.2-chameo.1
+  script:
+    - bash script/chameo/build-linux.sh
+  after_script:
+    - df -h "$CI_PROJECT_DIR"
+    - tail -n 60 chameo-out/build.log || true
+    - cp ../work/src/out/Default/siso_metrics.json chameo-out/ || true
+    - gzip -f chameo-out/siso_metrics.json chameo-out/sync.log chameo-out/build.log || true
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths: [chameo-out/]

@@ -109,6 +109,7 @@ class BaseWindow : public gin_helper::TrackableObject<BaseWindow>,
   void OnWindowUnmaximize() override;
   void OnWindowMinimize() override;
   void OnWindowRestore() override;
+  void OnWindowTiledStateChanged(bool is_tiled) override;
   void OnWindowWillResize(const gfx::Rect& new_bounds,
                           gfx::ResizeEdge edge,
                           bool* prevent_default) override;
@@ -154,6 +155,7 @@ class BaseWindow : public gin_helper::TrackableObject<BaseWindow>,
   void Maximize();
   void Unmaximize();
   bool IsMaximized() const;
+  bool IsTiled() const;
   void Minimize();
   void Restore();
   bool IsMinimized() const;
@@ -220,6 +222,7 @@ class BaseWindow : public gin_helper::TrackableObject<BaseWindow>,
   std::string GetRepresentedFilename() const;
   void SetDocumentEdited(bool edited);
   bool IsDocumentEdited() const;
+  bool SetDecorationInsets(v8::Local<v8::Object> insets, gin::Arguments* args);
   void SetIgnoreMouseEvents(bool ignore, gin::Arguments* args);
   void SetContentProtection(bool enable);
   bool IsContentProtected() const;
